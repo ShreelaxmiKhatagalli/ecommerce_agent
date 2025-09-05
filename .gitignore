@@ -1,0 +1,11 @@
+.venv/
+.env.example
+app/__pycache__/
+app/core/__pycache__/
+app/agents/__pycache__/
+app/tools/__pycache__/
+app/tests/__pycache__/
+__pycache__/
+dump.rdb
+tests/__pycache__/
+tests/manual/

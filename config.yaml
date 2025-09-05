@@ -1,0 +1,11 @@
+default_provider: ollama
+
+ollama:
+  base_url: http://localhost:11434
+  model: llama3:8b
+  temperature: 0.0
+
+openai:
+  api_key: sk-your-openai-key-here
+  model: gpt-4o-mini
+  temperature: 0.0
