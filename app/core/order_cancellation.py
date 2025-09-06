@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from app.core.order_utils import extract_order_id
+from app.utils.order_utils import extract_order_id
 
 log = logging.getLogger("order-cancellation")
 

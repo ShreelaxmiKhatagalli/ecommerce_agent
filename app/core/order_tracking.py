@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 import logging
-from app.core.order_utils import extract_order_id 
+from app.utils.order_utils import extract_order_id 
 
 log = logging.getLogger("order-tracking")
 
