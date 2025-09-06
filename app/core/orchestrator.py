@@ -3,14 +3,18 @@ from typing import Dict, List, Literal, Optional, Tuple
 import json
 from app.llm.base import LLMMessage
 from app.core.order_tracking import OrderTrackingHandler
+from app.core.order_cancellation import OrderCancellationHandler
+from app.core.information import InformationAgentRAG
 from app.core.orders_mock import MockOrdersAPI
 
 AgentName = Literal["OrderCancellationAgent", "OrderTrackingAgent", "InfoAgent", "OrchestratorAgent"]
 
 INTENTS = ("cancel_order", "track_order", "info", "unknown")
 
-_track_api = MockOrdersAPI()
-_track_handler = OrderTrackingHandler(_track_api)
+_orders_api = MockOrdersAPI()
+_track_handler = OrderTrackingHandler(_orders_api)
+_cancel_handler = OrderCancellationHandler(_orders_api)
+_info_agent = InformationAgentRAG()
 
 @dataclass
 class OrchestratorResult:
@@ -64,12 +68,13 @@ class OrchestratorAgent:
         intent, _conf = self._classify_intent(message)
 
         if intent == "cancel_order":
+            cr = _cancel_handler.handle(message, session)
             return OrchestratorResult(
-                response="Got it. Handing you to Order Cancellation.",
-                agent="OrderCancellationAgent",
-                handover="OrchestratorAgent → OrderCancellationAgent",
+                response=cr.response,
+                agent=cr.agent,
+                handover=cr.handover,
+                tool_calls=cr.tool_calls,
             )
-        
         if intent == "track_order":
             tr = _track_handler.handle(message, session)
             return OrchestratorResult(
@@ -80,10 +85,12 @@ class OrchestratorAgent:
             )
 
         if intent == "info":
+            ir = _info_agent.handle(message, session)
             return OrchestratorResult(
-                response="Okay, let’s get you product information.",
+                response=ir.response,
                 agent="InfoAgent",
-                handover="OrchestratorAgent → InfoAgent",
+                handover=ir.handover,
+                tool_calls=ir.tool_calls,
             )
         
         if intent == "unknown":
