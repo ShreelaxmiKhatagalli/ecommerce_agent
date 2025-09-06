@@ -5,8 +5,9 @@ install:
 	pip install -r requirements.txt
 
 # Start FastAPI server
+#uvicorn app.api.http_server:app --reload
 run:
-	uvicorn app.api.http_server:app --reload
+	uvicorn app.main:app --reload --port 8000
 
 # cancel order
 test-cancel:

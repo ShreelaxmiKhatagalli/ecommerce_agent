@@ -26,7 +26,7 @@ class MockOrdersAPI:
                 "refunded": False,
             },
             "ORD-4567": {
-                "status": "shipped",
+                "status": "processing",
                 "eta": str(today + timedelta(days=2)),
                 "created_at": now - timedelta(hours=20),
                 "refunded": False,

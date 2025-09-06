@@ -4,7 +4,6 @@ from typing import Optional, List, Dict, Any
 import os, yaml, logging
 
 from app.core.orchestrator import OrchestratorAgent
-#from app.core.state import MemoryStore
 from app.core.state import RedisStore
 from app.llm import get_provider
 
@@ -43,7 +42,13 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     response: str
     agent: str
-    tool_calls: Optional[list] = None
+    tool_calls: Optional[List[Dict[str, Any]]] = None
+    handover: Optional[str] = None
+
+class ChatResponse(BaseModel):
+    response: str
+    agent: str
+    tool_calls: Optional[List[Dict[str, Any]]] = None
     handover: Optional[str] = None
 
 class SessionState(BaseModel):
@@ -68,7 +73,16 @@ def chat(req: ChatRequest):
     session = memory.get(req.session_id)
     log.info(f"[{req.session_id}] ← user: {req.message}")
 
-    result = orchestrator.route(req.message, session)
+    try:
+        result = orchestrator.route(req.message, session)
+    except Exception as e:
+        log.exception(f"[{req.session_id}] orchestrator error")
+        result = type("R", (), {
+            "response": "Sorry, something went wrong processing your request.",
+            "agent": "Orchestrator",
+            "tool_calls": [],
+            "handover": None
+        })()
 
     # persist assistant message
     session["history"].append({"role": "assistant", "content": result.response})
