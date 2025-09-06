@@ -4,6 +4,7 @@ import json
 from app.llm.base import LLMMessage
 from app.core.order_tracking import OrderTrackingHandler
 from app.core.order_cancellation import OrderCancellationHandler
+from app.core.information import InformationAgentRAG
 from app.core.orders_mock import MockOrdersAPI
 
 AgentName = Literal["OrderCancellationAgent", "OrderTrackingAgent", "InfoAgent", "OrchestratorAgent"]
@@ -13,6 +14,7 @@ INTENTS = ("cancel_order", "track_order", "info", "unknown")
 _orders_api = MockOrdersAPI()
 _track_handler = OrderTrackingHandler(_orders_api)
 _cancel_handler = OrderCancellationHandler(_orders_api)
+_info_agent = InformationAgentRAG()
 
 @dataclass
 class OrchestratorResult:
@@ -83,10 +85,12 @@ class OrchestratorAgent:
             )
 
         if intent == "info":
+            ir = _info_agent.handle(message, session)
             return OrchestratorResult(
-                response="Okay, let’s get you product information.",
+                response=ir.response,
                 agent="InfoAgent",
-                handover="OrchestratorAgent → InfoAgent",
+                handover=ir.handover,
+                tool_calls=ir.tool_calls,
             )
         
         if intent == "unknown":

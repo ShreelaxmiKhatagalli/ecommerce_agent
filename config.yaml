@@ -9,3 +9,13 @@ openai:
   api_key: sk-your-openai-key-here
   model: gpt-4o-mini
   temperature: 0.0
+
+embedding:
+  provider: ollama
+  model: nomic-embed-text
+  endpoint: http://localhost:11434/api/embeddings
+  normalize: true
+  dimension: 768
+
+knowledge:
+  path: docs/knowledge/info_kb.md
