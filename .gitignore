@@ -8,4 +8,4 @@ app/tests/__pycache__/
 __pycache__/
 dump.rdb
 tests/__pycache__/
-tests/manual/
+tests/
