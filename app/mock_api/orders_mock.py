@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict
 
 class MockOrdersAPI:
@@ -14,11 +14,12 @@ class MockOrdersAPI:
       refunded: bool (True once cancelled successfully)
     """
     def __init__(self):
-        now = datetime.utcnow()
-        today = date.today()
+        now = datetime.now(timezone.utc)
+        today = now.date()   
+
+        # --- mock orders with different states ---
 
         self._db: Dict[str, Dict] = {
-            # --- 10 orders with different states ---
             "ORD-1234": {
                 "status": "processing",
                 "eta": str(today + timedelta(days=3)),
@@ -58,13 +59,13 @@ class MockOrdersAPI:
             "ORD-2222": {
                 "status": "processing",
                 "eta": str(today + timedelta(days=5)),
-                "created_at": now - timedelta(hours=26),  # >24h, not cancellable
+                "created_at": now - timedelta(hours=26), 
                 "refunded": False,
             },
             "ORD-3333": {
                 "status": "new",
                 "eta": str(today + timedelta(days=2)),
-                "created_at": now - timedelta(hours=23),  # edge case, cancellable
+                "created_at": now - timedelta(hours=23),
                 "refunded": False,
             },
             "ORD-4444": {
@@ -88,24 +89,51 @@ class MockOrdersAPI:
     # ---------- Cancellation ----------
     def cancel_order(self, order_id: str) -> Dict:
         order = self._db.get(order_id)
-        if not order:
-            return {"ok": False, "reason": "NOT_FOUND", "status": "not_found", "refunded": False}
 
-        # Idempotent: already cancelled
+        # Not found: consistent failure schema
+        if not order:
+            return {
+                "Eligibility": False,
+                "reason": "NOT_FOUND",
+                "status": "not_found",
+                "refunded": False,
+            }
+
+        # Idempotent: already cancelled (treat as success)
         if order["status"] == "cancelled":
-            return {"ok": True, "reason": "ALREADY_CANCELLED", "status": "cancelled", "refunded": True}
+            return {
+                "Eligibility": True,
+                "reason": "ALREADY_CANCELLED",
+                "status": "cancelled",
+                "refunded": True,
+            }
 
         # Cannot cancel shipped or later
         if order["status"] in {"shipped", "out_for_delivery", "delivered"}:
-            return {"ok": False, "reason": "SHIPPED_OR_LATER", "status": order["status"], "refunded": False}
+            return {
+                "Eligibility": False,
+                "reason": "SHIPPED_OR_LATER",
+                "status": order["status"],
+                "refunded": False,
+            }
 
         # Cannot cancel if older than 24h
         created_at = order.get("created_at")
-        if created_at and datetime.utcnow() - created_at > timedelta(hours=24):
-            return {"ok": False, "reason": "PAST_24H", "status": order["status"], "refunded": False}
+        if created_at and datetime.now(timezone.utc) - created_at > timedelta(hours=24):
+            return {
+                "Eligibility": False,
+                "reason": "PAST_24H",
+                "status": order["status"],
+                "refunded": False,
+            }
 
-        # Happy path: cancel + refund
+        # Happy path: cancel + refund, and clear ETA
         order["status"] = "cancelled"
         order["refunded"] = True
         order["eta"] = None
-        return {"ok": True, "status": "cancelled", "refunded": True}
+
+        return {
+            "Eligibility": True,
+            "status": "cancelled",
+            "refunded": True,
+        }

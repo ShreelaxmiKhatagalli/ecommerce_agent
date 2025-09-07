@@ -29,6 +29,11 @@ Example session state stored in Redis:
 
 """
 class RedisStore:
+    """
+    Simple Redis-based session store.
+    Assumes Redis is running locally without auth.
+    """
+    
     def __init__(self, host="localhost", port=6379, db=0):
         self.r = redis.Redis(host=host, port=port, db=db, decode_responses=True)
 

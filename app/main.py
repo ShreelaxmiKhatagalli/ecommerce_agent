@@ -1,1 +1,1 @@
-from app.api.http_server import app
+from app.api.http_server import app as app

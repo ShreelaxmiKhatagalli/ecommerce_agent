@@ -5,9 +5,12 @@ from app.llm.base import LLMMessage
 from app.core.order_tracking import OrderTrackingHandler
 from app.core.order_cancellation import OrderCancellationHandler
 from app.core.information import InformationAgentRAG
-from app.core.orders_mock import MockOrdersAPI
+from app.mock_api.orders_mock import MockOrdersAPI
 
-AgentName = Literal["OrderCancellationAgent", "OrderTrackingAgent", "InfoAgent", "OrchestratorAgent"]
+from app.utils.logging import get_logger
+log = get_logger(__name__)
+
+AgentName = Literal["OrderCancellationAgent", "OrderTrackingAgent", "InformationAgentRAG", "OrchestratorAgent"]
 
 INTENTS = ("cancel_order", "track_order", "info", "unknown")
 
@@ -21,7 +24,7 @@ class OrchestratorResult:
     response: str
     agent: AgentName
     handover: Optional[str]
-    tool_calls: Optional[List[Dict]] = None  # reserved
+    tool_calls: Optional[List[Dict]] = None
 
 class OrchestratorAgent:
     """
@@ -51,24 +54,60 @@ class OrchestratorAgent:
             LLMMessage(role="user", content=user),
         ]
         raw = self.llm.generate(messages)
-        print("Classifier raw output:", raw)
+        log.info("classifier output", extra={"event": "classifier.output", "payload": raw})
+
+        # error handling
         try:
             data = json.loads(raw)
             intent = data.get("intent", "unknown")
             conf = float(data.get("confidence", 0))
-            if intent not in INTENTS:  # guardrail-lite
+            # guardrail: valid intent
+            if intent not in INTENTS:  
                 intent, conf = "unknown", 0.0
         except Exception:
             intent, conf = "unknown", 0.0
         return intent, conf
 
     def route(self, message: str, session: Dict) -> OrchestratorResult:
+
         session.setdefault("history", []).append({"role": "user", "content": message})
+        session.setdefault("context", {})
 
         intent, _conf = self._classify_intent(message)
+        log.info(
+            "intent detected",
+            extra={
+                "event": "intent.detected",
+                "session_id": session.get("session_id"),
+                "intent": intent,
+                "confidence": _conf,
+            },
+        )
+        session["context"]["last_intent"] = intent
 
         if intent == "cancel_order":
-            cr = _cancel_handler.handle(message, session)
+            log.info(
+                "routing to agent",
+                extra={"event": "route.decision", "session_id": session.get("session_id"), "agent": "OrderCancellationAgent"},
+            )
+            try:
+                cr = _cancel_handler.handle(message, session)
+            except Exception:
+                log.error(
+                    "agent exception",
+                    extra={"event": "agent.error", "session_id": session.get("session_id"), "agent": "OrderCancellationAgent"},
+                    exc_info=True,
+                )
+                return OrchestratorResult(
+                    response="Something went wrong while using OrderCancellationAgent. Please try again.",
+                    agent="OrderCancellationAgent",
+                    handover="OrchestratorAgent → OrderCancellationAgent",
+                    tool_calls=[],
+                )
+            log.info(
+                "agent finished",
+                extra={"event": "agent.end", "session_id": session.get("session_id"), "agent": "OrderCancellationAgent"},
+            )
             return OrchestratorResult(
                 response=cr.response,
                 agent=cr.agent,
@@ -76,7 +115,28 @@ class OrchestratorAgent:
                 tool_calls=cr.tool_calls,
             )
         if intent == "track_order":
-            tr = _track_handler.handle(message, session)
+            log.info(
+                "routing to agent",
+                extra={"event": "route.decision", "session_id": session.get("session_id"), "agent": "OrderTrackingAgent"},
+            )
+            try:
+                tr = _track_handler.handle(message, session)
+            except Exception:
+                log.error(
+                    "agent exception",
+                    extra={"event": "agent.error", "session_id": session.get("session_id"), "agent": "OrderTrackingAgent"},
+                    exc_info=True,
+                )
+                return OrchestratorResult(
+                    response="Something went wrong while using OrderTrackingAgent. Please try again.",
+                    agent="OrderTrackingAgent",
+                    handover="OrchestratorAgent → OrderTrackingAgent",
+                    tool_calls=[],
+                )
+            log.info(
+                "agent finished",
+                extra={"event": "agent.end", "session_id": session.get("session_id"), "agent": "OrderTrackingAgent"},
+            )
             return OrchestratorResult(
                 response=tr.response,
                 agent="OrderTrackingAgent",
@@ -85,21 +145,50 @@ class OrchestratorAgent:
             )
 
         if intent == "info":
-            ir = _info_agent.handle(message, session)
+            log.info(
+                "routing to agent",
+                extra={"event": "route.decision", "session_id": session.get("session_id"), "agent": "InformationAgentRAG"},
+            )
+            try:
+                ir = _info_agent.handle(message, session)
+            except Exception:
+                log.error(
+                    "agent exception",
+                    extra={"event": "agent.error", "session_id": session.get("session_id"), "agent": "InformationAgentRAG"},
+                    exc_info=True,
+                )
+                return OrchestratorResult(
+                    response="Something went wrong while using InformationAgentRAG. Please try again.",
+                    agent="InformationAgentRAG",
+                    handover="OrchestratorAgent → InformationAgentRAG",
+                    tool_calls=[],
+                )
+            log.info(
+                "agent finished",
+                extra={"event": "agent.end", "session_id": session.get("session_id"), "agent": "InformationAgentRAG"},
+            )
             return OrchestratorResult(
                 response=ir.response,
-                agent="InfoAgent",
+                agent="InformationAgentRAG",
                 handover=ir.handover,
                 tool_calls=ir.tool_calls,
             )
         
         if intent == "unknown":
+            log.info(
+                "routing to agent",
+                extra={"event": "route.decision", "session_id": session.get("session_id"), "agent": "OrchestratorAgent"},
+            )
             return OrchestratorResult(
-                    response="I didn’t catch that. Could you please repeat your request?",
-                    agent="OrchestratorAgent",
-                    handover=None,
-                )
+                response="I didn’t catch that. Could you please repeat your request?",
+                agent="OrchestratorAgent",
+                handover=None,
+            )
 
+        log.info(
+            "routing to agent",
+            extra={"event": "route.decision", "session_id": session.get("session_id"), "agent": "OrchestratorAgent"},
+        )
         return OrchestratorResult(
             response="I can help cancel orders, track orders, or answer FAQs. What do you need?",
             agent="OrchestratorAgent",
