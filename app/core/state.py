@@ -34,7 +34,7 @@ class RedisStore:
     Assumes Redis is running locally without auth.
     """
     
-    def __init__(self, host="localhost", port=6379, db=0):
+    def __init__(self, host="redis", port=6379, db=0):
         self.r = redis.Redis(host=host, port=port, db=db, decode_responses=True)
 
     def get(self, session_id: str) -> Dict[str, Any]:

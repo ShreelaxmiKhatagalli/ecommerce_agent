@@ -1,0 +1,77 @@
+version: "3.9"
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ecommerce_ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"
+    # Robust healthcheck using the built-in CLI (avoids curl/wget)
+    healthcheck:
+      test: ["CMD", "sh", "-c", "OLLAMA_HOST=http://127.0.0.1:11434 ollama list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  # One-shot job to pre-pull models after Ollama is healthy
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    volumes:
+      - ollama_models:/root/.ollama
+    entrypoint: /bin/sh
+    command:
+      - -lc
+      - |
+        set -e
+        echo "Pulling models..."
+        ollama pull nomic-embed-text
+        ollama pull llama3.1:8b
+        echo "Ollama models ready."
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ecommerce_api
+    environment:
+      APP_ENV: ${APP_ENV}
+      PROVIDER: ${PROVIDER}
+      # Default to the Ollama service if not provided in your .env
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      REDIS_URL: ${REDIS_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      PORT: ${PORT:-8000}
+    depends_on:
+      redis:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    # Mount config/KB as read-only if you want to update without rebuilds
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./docs/knowledge:/app/docs/knowledge:ro
+
+volumes:
+  ollama_models:

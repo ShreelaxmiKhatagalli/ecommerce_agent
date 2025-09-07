@@ -1,8 +1,8 @@
 default_provider: ollama
 
 ollama:
-  base_url: http://localhost:11434
-  model: llama3:8b
+  base_url: http://ollama:11434
+  model: llama3.1:8b
   temperature: 0.0
 
 openai:
@@ -13,7 +13,7 @@ openai:
 embedding:
   provider: ollama
   model: nomic-embed-text
-  endpoint: http://localhost:11434/api/embeddings
+  endpoint: http://ollama:11434/api/embed
   normalize: true
   dimension: 768
 

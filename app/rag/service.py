@@ -52,12 +52,23 @@ class OllamaEmbeddings:
         vecs = []
         for t in texts:
             try:
-                r = requests.post(self.endpoint, json={"model": self.model, "prompt": t}, timeout=60)
+                r = requests.post(self.endpoint, json={"model": self.model, "input": t}, timeout=60)
                 r.raise_for_status()
                 payload = r.json()
-                if "embedding" not in payload:
-                    raise ValueError("Embedding missing in response")
-                vecs.append(payload["embedding"])
+                # if "embedding" not in payload:
+                #     raise ValueError("Embedding missing in response")
+                # vecs.append(payload["embedding"])
+
+                if "embeddings" in payload:
+                    if not payload["embeddings"] or not payload["embeddings"][0]:
+                        raise ValueError("Empty embeddings in response")
+                    vecs.append(payload["embeddings"][0])
+                elif "embedding" in payload:
+                    if not payload["embedding"]:
+                        raise ValueError("Empty embedding in response")
+                    vecs.append(payload["embedding"])
+                else:
+                     raise ValueError(f"Embedding missing in response: keys={list(payload.keys())}")
             except Exception as e:
                 # Guardrail: log and re-raise so the caller can decide how to fallback
                 log.error(
